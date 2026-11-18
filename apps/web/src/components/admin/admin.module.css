@@ -25,12 +25,31 @@
   flex-direction: column;
   z-index: 30;
   box-shadow: 20px 0 60px rgba(28, 14, 35, 0.08);
+  transition: transform 180ms ease, visibility 180ms ease;
 }
 
 .sidebarTop {
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+
+.desktopClose {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 10px;
+  background: rgba(255,255,255,.06);
+  color: #c9bfce;
+  cursor: pointer;
+}
+
+.desktopClose:hover {
+  color: white;
+  background: rgba(255,255,255,.12);
 }
 
 .brand {
@@ -173,6 +192,7 @@
 .main {
   margin-left: 224px;
   min-height: 100dvh;
+  transition: margin-left 180ms ease;
 }
 
 .topbar {
@@ -215,6 +235,7 @@
 
 .roundButton,
 .menuButton,
+.mobileMenuButton,
 .mobileClose {
   width: 42px;
   height: 42px;
@@ -257,21 +278,33 @@
   padding: 26px 28px 50px;
 }
 
-.menuButton,
+.mobileMenuButton,
 .mobileClose,
 .overlay {
   display: none;
 }
 
+@media (min-width: 901px) {
+  .adminRoot[data-collapsed="true"] .sidebar {
+    transform: translateX(-105%);
+    visibility: hidden;
+  }
+
+  .adminRoot[data-collapsed="true"] .main {
+    margin-left: 0;
+  }
+}
+
 @media (max-width: 900px) {
   .sidebar {
     transform: translateX(-105%);
-    transition: transform 180ms ease;
+    visibility: hidden;
     width: 250px;
   }
 
   .sidebar[data-open="true"] {
     transform: translateX(0);
+    visibility: visible;
   }
 
   .main {
@@ -279,6 +312,11 @@
   }
 
   .menuButton,
+  .desktopClose {
+    display: none;
+  }
+
+  .mobileMenuButton,
   .mobileClose {
     display: grid;
   }

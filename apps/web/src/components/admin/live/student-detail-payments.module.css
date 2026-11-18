@@ -14,8 +14,8 @@
 .paymentHead {
   min-height: 35px;
   padding: 0 9px;
-  color: #817787;
-  font-size: 9px;
+  color: #62556f;
+  font-size: 12px;
   font-weight: 850;
 }
 
@@ -23,7 +23,7 @@
   min-height: 53px;
   padding: 7px 9px;
   border-top: 1px solid #f0ebf3;
-  font-size: 10px;
+  font-size: 13px;
 }
 
 .statusPaid,
@@ -32,7 +32,7 @@
   width: max-content;
   padding: 4px 7px;
   border-radius: 999px;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 900;
 }
 
@@ -65,7 +65,7 @@
   border-radius: 9px;
   background: white;
   color: #5b21b6;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 800;
   cursor: pointer;
   display: inline-flex;
@@ -76,3 +76,28 @@
 
 .rowActions button:hover,
 .rowActions a:hover { background: #faf8ff; border-color: #c4b5fd; }
+
+@media (max-width: 680px) {
+  .paymentHead,
+  .paymentRow {
+    min-width: 1050px;
+  }
+
+  .paymentHead,
+  .paymentRow,
+  .statusPaid,
+  .statusPending,
+  .statusOverdue {
+    font-size: 14px;
+  }
+
+  .paymentRow small {
+    font-size: 13px;
+  }
+
+  .rowActions button,
+  .rowActions a {
+    min-height: 40px;
+    font-size: 14px;
+  }
+}

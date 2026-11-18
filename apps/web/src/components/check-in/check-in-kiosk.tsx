@@ -20,7 +20,7 @@ export function AttendanceRegistration() {
   const [error, setError] = useState(""), [busy, setBusy] = useState(false), [result, setResult] = useState<Result | null>(null);
   const [sessions, setSessions] = useState<CheckInSession[]>([]), [stream, setStream] = useState<MediaStream | null>(null);
   const video = useRef<HTMLVideoElement>(null), pendingIdentity = useRef<Identity | null>(null), processing = useRef(false);
-  const [dni, setDni] = useState("");
+  const [dni, setDni] = useState(""), [qrCaptured, setQrCaptured] = useState(false);
   const audio = useRef<KioskAudio | null>(null), request = useRef<AbortController | null>(null);
   const resultHeading = useRef<HTMLHeadingElement>(null);
   const [activationCode, setActivationCode] = useState("");
@@ -35,10 +35,10 @@ export function AttendanceRegistration() {
   useEffect(() => () => { stream?.getTracks().forEach((track) => track.stop()); }, [stream]);
   useEffect(() => { if (["ACTIVATE", "UNAVAILABLE"].includes(phase) && stream) { stream.getTracks().forEach((track) => track.stop()); setStream(null); } }, [phase, stream]);
   useEffect(() => {
-    const hide = () => { if (document.hidden) { stream?.getTracks().forEach((track) => track.stop()); setStream(null); setResult(null); setSessions([]); setDni(""); pendingIdentity.current = null; setPhase(device ? "READY" : "ACTIVATE"); request.current?.abort("KIOSK_HIDDEN"); audio.current?.stop(); } };
+    const hide = () => { if (document.hidden) { stream?.getTracks().forEach((track) => track.stop()); setStream(null); setResult(null); setSessions([]); setDni(""); setQrCaptured(false); pendingIdentity.current = null; setPhase(device ? "READY" : "ACTIVATE"); request.current?.abort("KIOSK_HIDDEN"); audio.current?.stop(); } };
     document.addEventListener("visibilitychange", hide); return () => document.removeEventListener("visibilitychange", hide);
   }, [stream, device]);
-  const reset = useCallback(() => { pendingIdentity.current = null; setDni(""); setResult(null); setSessions([]); setError(""); processing.current = false;
+  const reset = useCallback(() => { pendingIdentity.current = null; setDni(""); setQrCaptured(false); setResult(null); setSessions([]); setError(""); processing.current = false;
     setPhase(stream?.active ? "SCANNING" : "READY"); void refreshDevice(); }, [stream, refreshDevice]);
   useEffect(() => { if (!["RESULT", "SELECT", "DNI"].includes(phase)) return; const timer = setTimeout(reset, phase === "RESULT" ? 7000 : phase === "SELECT" ? 20000 : 45000); return () => clearTimeout(timer); }, [phase, dni, reset]);
   useEffect(() => { if (phase === "RESULT") resultHeading.current?.focus(); }, [phase]);
@@ -72,12 +72,12 @@ export function AttendanceRegistration() {
       canvas.width = 480; canvas.height = 480;
       context.drawImage(element, (element.videoWidth - size) / 2, (element.videoHeight - size) / 2, size, size, 0, 0, 480, 480);
       const pixels = context.getImageData(0, 0, 480, 480), code = decode(pixels.data, pixels.width, pixels.height, { inversionAttempts: "dontInvert" });
-      if (code) void submit({ qr: code.data });
+      if (code) { setQrCaptured(true); void submit({ qr: code.data }); }
     }, 250);
     return () => { cancelled = true; clearInterval(timer); element.srcObject = null; };
   }, [phase, stream, submit]);
   async function start() {
-    setBusy(true); setError("");
+    setBusy(true); setError(""); setQrCaptured(false);
     audio.current ??= new KioskAudio(); await audio.current.unlock().catch(() => undefined);
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error("La cámara requiere HTTPS o un navegador compatible. Pedí ayuda en recepción.");
@@ -94,7 +94,7 @@ export function AttendanceRegistration() {
     finally { setBusy(false); }
   }
   async function useDni() {
-    stream?.getTracks().forEach((track) => track.stop()); setStream(null); setError(""); setDni("");
+    stream?.getTracks().forEach((track) => track.stop()); setStream(null); setError(""); setDni(""); setQrCaptured(false);
     audio.current ??= new KioskAudio(); await audio.current.unlock().catch(() => undefined);
     setPhase("DNI");
   }
@@ -108,7 +108,7 @@ export function AttendanceRegistration() {
       {phase === "UNAVAILABLE" && <><h1>No pudimos abrir el registro de asistencia</h1><p>Intentá nuevamente. Si el problema continúa, pedí ayuda en recepción.</p><button className={styles.button} onClick={() => { setPhase("BOOT"); setError(""); void refreshDevice().then((ready) => { if (ready) setPhase("READY"); }); }}>Volver a intentar</button></>}
       {phase === "READY" && <><h1 className={styles.welcomeTitle}>Registrá tu <span>asistencia</span></h1><p>Elegí cómo acreditar tu presentismo en la clase.</p><div className={styles.methods}><button className={`${styles.button} ${styles.method}`} aria-label="Escanear QR" onClick={() => void start()} disabled={busy}><QrCode className={styles.methodIcon} aria-hidden /><span><strong>{busy ? "Habilitando…" : "Escanear QR"}</strong><small>Acercá tu credencial a la cámara</small></span></button><button className={`${styles.secondary} ${styles.method}`} aria-label="Usar DNI" onClick={() => void useDni()} disabled={busy}><IdCard className={styles.methodIcon} aria-hidden /><span><strong>Usar DNI</strong><small>Ingresá tu número de documento</small></span></button></div><p className={`${styles.reset} ${styles.privacy}`}><ShieldCheck size={18} aria-hidden /><span>La cámara sólo lee tu QR. No guardamos imágenes.</span></p></>}
       {phase === "DNI" && <><h1>Acreditá tu asistencia con DNI</h1><p>Ingresá el DNI que tenés cargado en la academia.</p><form className={styles.activation} onSubmit={(event) => { event.preventDefault(); const value = dni; setDni(""); void submit({ dni: value }); }}><label>DNI<input name="dni" inputMode="numeric" autoComplete="off" autoFocus value={dni} onChange={(event) => setDni(event.target.value)} minLength={6} maxLength={14} required disabled={busy} /></label><button className={styles.button} disabled={busy}>{busy ? "Registrando…" : "Registrar asistencia"}</button><button className={styles.secondary} type="button" onClick={reset} disabled={busy}>Cancelar</button></form></>}
-      {phase === "SCANNING" && <><h1>Acercá tu QR</h1><p>Ubicalo dentro del recuadro. Vamos a buscar tu clase.</p><div className={styles.camera}><video ref={video} muted playsInline aria-label="Cámara para leer el QR" /></div><p role="status">{busy ? "Confirmando tu asistencia…" : "Listo para leer tu QR"}</p></>}
+      {phase === "SCANNING" && <><h1>Acercá tu QR</h1><p>Ubicalo dentro del recuadro. Vamos a buscar tu clase.</p><div className={styles.camera} data-captured={qrCaptured}><video ref={video} muted playsInline aria-label="Cámara para leer el QR" /></div><p role="status">{qrCaptured ? "QR capturado. Procesando…" : "Listo para leer tu QR"}</p></>}
       {phase === "SELECT" && <><h1>¿A qué clase venís?</h1><p>Elegí una sesión. Vamos a registrar sólo esa asistencia.</p><div className={styles.options}>{sessions.map((session) => <button className={`${styles.secondary} ${styles.option}`} key={session.id} disabled={busy} onClick={() => { if (pendingIdentity.current) void submit(pendingIdentity.current, session.id); }}><strong>{session.name}</strong><span>{session.startTime} a {session.endTime}</span></button>)}</div><button className={styles.secondary} onClick={reset} disabled={busy}>Cancelar</button></>}
       {phase === "RESULT" && result && <section className={styles.result} data-kind={result.kind} role={result.kind === "ERROR" ? "alert" : "status"}>
         <Icon aria-hidden /><h1 tabIndex={-1} ref={resultHeading}>{result.kind === "ERROR" ? "Te ayudamos en recepción" : result.kind === "WARNING" ? "Ya te registramos" : `¡Bienvenida/o, ${result.firstName}!`}</h1><p>{result.message}</p>

@@ -28,10 +28,13 @@ test("a person without QR registers by DNI and administrative arrivals preserve 
   await activateTablet(page, issued.activationCode);
   await expect(page.locator("body")).not.toContainText(/kios[ck]o/i);
   await expect(page.locator('img[src*="hero-couple-smoke"]')).toHaveCount(0);
-  for (const size of [{ width: 1440, height: 900 }, { width: 1024, height: 768 }, { width: 768, height: 1024 }, { width: 390, height: 844 }, { width: 320, height: 568 }]) {
+  for (const size of [{ width: 1440, height: 900 }, { width: 1180, height: 820 }, { width: 1024, height: 768 }, { width: 1024, height: 600 }, { width: 768, height: 1024 }, { width: 390, height: 844 }, { width: 320, height: 568 }]) {
     await page.setViewportSize(size);
     await expect(page.getByRole("button", { name: "Escanear QR", exact: true })).toBeVisible();
     expect(await page.locator("body").evaluate((body) => body.scrollWidth <= window.innerWidth)).toBe(true);
+    if (size.width >= 700 && size.width <= 1366 && size.width > size.height) {
+      expect(await page.locator("body").evaluate((body) => body.scrollHeight <= window.innerHeight)).toBe(true);
+    }
     const methods = await page.getByRole("button", { name: "Escanear QR", exact: true }).locator("..").boundingBox();
     expect(Math.abs(methods!.x + methods!.width / 2 - size.width / 2)).toBeLessThanOrEqual(2);
     for (const label of ["Escanear QR", "Usar DNI"]) {
@@ -42,6 +45,11 @@ test("a person without QR registers by DNI and administrative arrivals preserve 
     }
     await page.screenshot({ path: `../../artifacts/attendance-ready-${size.width}.png`, fullPage: true, animations: "disabled" });
   }
+  await page.setViewportSize({ width: 1024, height: 600 });
+  await page.getByRole("button", { name: "Usar DNI", exact: true }).click();
+  await expect(page.getByLabel("DNI", { exact: true })).toBeVisible();
+  expect(await page.locator("body").evaluate((body) => body.scrollHeight <= window.innerHeight)).toBe(true);
+  await page.getByRole("button", { name: "Cancelar" }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Usar DNI", exact: true }).click();
   await expect(page.getByLabel("DNI", { exact: true })).toHaveValue("");

@@ -15,6 +15,8 @@ import {
   Menu,
   MessageCircle,
   MessageCircleMore,
+  PanelLeftClose,
+  PanelLeftOpen,
   Settings,
   Sparkles,
   ShieldCheck,
@@ -24,7 +26,7 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuthUser } from "@/components/auth/auth-gate";
 import { apiFetch } from "@/lib/api";
 import styles from "./admin.module.css";
@@ -71,7 +73,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const user = useAuthUser();
+  const desktopMenuButtonRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [notificationOpen, setNotificationOpen] = useState(false);
   const [notifications, setNotifications] = useState<NotificationResponse | null>(null);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
@@ -97,6 +101,17 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     setNotificationOpen(false);
   }, [pathname]);
 
+  useEffect(() => {
+    setCollapsed(window.localStorage.getItem("admin-menu-collapsed") === "true");
+  }, []);
+
+  function toggleDesktopMenu() {
+    const next = !collapsed;
+    setCollapsed(next);
+    window.localStorage.setItem("admin-menu-collapsed", String(next));
+    if (next) desktopMenuButtonRef.current?.focus();
+  }
+
   async function logout() {
     await apiFetch<void>("/auth/logout", { method: "POST" }).catch(() => undefined);
     router.replace("/login");
@@ -119,8 +134,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     : navigation;
 
   return (
-    <div className={styles.adminRoot}>
-      <aside className={styles.sidebar} data-open={open}>
+    <div className={styles.adminRoot} data-collapsed={collapsed}>
+      <aside id="admin-sidebar" className={styles.sidebar} data-open={open}>
         <div className={styles.sidebarTop}>
           <Link href="/admin" className={styles.brand}>
             <Image
@@ -136,6 +151,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               <small>Administración</small>
             </span>
           </Link>
+          <button type="button" className={styles.desktopClose} onClick={toggleDesktopMenu} aria-label="Replegar menú" title="Replegar menú">
+            <PanelLeftClose size={19} aria-hidden="true" />
+          </button>
           <button className={styles.mobileClose} onClick={() => setOpen(false)} aria-label="Cerrar menú">
             <X size={20} />
           </button>
@@ -185,7 +203,19 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
       <main className={styles.main}>
         <header className={styles.topbar}>
-          <button className={styles.menuButton} onClick={() => setOpen(true)} aria-label="Abrir menú">
+          <button
+            ref={desktopMenuButtonRef}
+            type="button"
+            className={styles.menuButton}
+            onClick={toggleDesktopMenu}
+            aria-label={collapsed ? "Mostrar menú" : "Replegar menú"}
+            aria-controls="admin-sidebar"
+            aria-expanded={!collapsed}
+            title={collapsed ? "Mostrar menú" : "Replegar menú"}
+          >
+            {collapsed ? <PanelLeftOpen size={22} aria-hidden="true" /> : <PanelLeftClose size={22} aria-hidden="true" />}
+          </button>
+          <button type="button" className={styles.mobileMenuButton} onClick={() => setOpen(true)} aria-label="Abrir menú" aria-controls="admin-sidebar" aria-expanded={open}>
             <Menu size={22} />
           </button>
           <div className={styles.topbarText}>

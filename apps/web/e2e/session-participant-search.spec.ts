@@ -98,3 +98,35 @@ test("calendar drawer enrolls in the selected class with monthly billing", async
     } });
   }
 });
+
+test("calendar enrollment creates a missing student and keeps them selected", async ({ page }) => {
+  expect((await (await page.request.get(`${API}/__test/isolated`)).json()).isolated).toBe(true);
+  expect((await page.request.post(`${API}/api/auth/login`, { data: { login: "admin@example.test", password: "LocalDemoOnly-1234" } })).ok()).toBe(true);
+  const danceClass = (await (await page.request.get(`${API}/api/admin/classes?q=Salsa inicial`)).json())[0];
+  const firstName = `Alta${Date.now()}`;
+
+  await page.goto("/admin/calendar");
+  await page.getByRole("button", { name: /Salsa inicial/ }).first().click();
+  await page.getByRole("button", { name: "Inscribir", exact: true }).click();
+  const modal = page.locator("form").filter({ has: page.getByRole("heading", { name: "Inscribir alumno a la clase" }) });
+  await modal.getByLabel("Buscar alumno").fill(firstName);
+  await expect(modal.getByText("No encontramos alumnos activos con esos datos en esta sede.")).toBeVisible();
+  await modal.getByRole("button", { name: "Crear alumno nuevo" }).click();
+  await modal.getByLabel("Nombre", { exact: true }).fill(firstName);
+  await modal.getByLabel("Apellido").fill("Prueba");
+  await modal.getByLabel("Teléfono (opcional)").fill("2216689000");
+  await modal.getByRole("button", { name: "Crear y seleccionar" }).click();
+  await expect(modal.getByText(`${firstName} Prueba`)).toBeVisible();
+  await expect(modal.getByText("seleccionado")).toBeVisible();
+  const created = await (await page.request.get(`${API}/api/admin/students?q=${firstName}`)).json();
+  const student = created.items.find((item: { firstName: string }) => item.firstName === firstName);
+  expect(student).toMatchObject({ lastName: "Prueba", branchId: danceClass.branchId, phone: "2216689000" });
+
+  if (await modal.getByLabel("Cobro del primer mes").count()) {
+    await modal.getByLabel("Cobro del primer mes").selectOption("FULL");
+  }
+  await modal.getByRole("button", { name: "Inscribir alumno" }).click();
+  await expect(page.getByRole("heading", { name: "Inscribir alumno a la clase" })).toHaveCount(0);
+  const enrollments = await (await page.request.get(`${API}/api/admin/enrollments?classId=${danceClass._id}`)).json();
+  expect(enrollments.items.some((item: { studentId: { _id: string } }) => item.studentId._id === student._id)).toBe(true);
+});

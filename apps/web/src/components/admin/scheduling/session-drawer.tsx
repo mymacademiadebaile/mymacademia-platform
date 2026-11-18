@@ -94,6 +94,10 @@ export function SessionDrawer({
   const [studentLookup, setStudentLookup] = useState<{ query: string; items: StudentOption[]; error?: string } | null>(null);
   const [searchRevision, setSearchRevision] = useState(0);
   const [selectedStudent, setSelectedStudent] = useState<StudentOption | null>(null);
+  const [quickCreateOpen, setQuickCreateOpen] = useState(false);
+  const [quickStudent, setQuickStudent] = useState({ firstName: "", lastName: "", dni: "", phone: "", email: "" });
+  const [quickCreateBusy, setQuickCreateBusy] = useState(false);
+  const [quickCreateError, setQuickCreateError] = useState("");
   const [enrollmentClass, setEnrollmentClass] = useState<DanceClass | null>(null);
   const [enrollmentError, setEnrollmentError] = useState("");
   const [enrolledStudentIds, setEnrolledStudentIds] = useState<string[]>([]);
@@ -173,6 +177,9 @@ export function SessionDrawer({
     setStudentQuery("");
     setStudentLookup(null);
     setSelectedStudent(null);
+    setQuickCreateOpen(false);
+    setQuickStudent({ firstName: "", lastName: "", dni: "", phone: "", email: "" });
+    setQuickCreateError("");
     setEnrollmentClass(null);
     setEnrollmentError("");
     setEnrolledStudentIds([]);
@@ -181,6 +188,38 @@ export function SessionDrawer({
     setJoinCustomAmount("");
     setSelectedSeries([]);
     setModal({ kind: "enrollment" });
+  }
+
+  async function createQuickStudent() {
+    if (!enrollmentClass || quickCreateBusy) return;
+    if (quickStudent.firstName.trim().length < 2 || quickStudent.lastName.trim().length < 2) {
+      setQuickCreateError("Ingresá nombre y apellido de al menos 2 caracteres.");
+      return;
+    }
+    setQuickCreateBusy(true);
+    setQuickCreateError("");
+    try {
+      const student = await apiFetch<StudentOption>("/admin/students", {
+        method: "POST",
+        body: JSON.stringify({
+          branchId: enrollmentClass.branchId,
+          firstName: quickStudent.firstName.trim(),
+          lastName: quickStudent.lastName.trim(),
+          dni: quickStudent.dni.trim() || undefined,
+          phone: quickStudent.phone.trim() || undefined,
+          email: quickStudent.email.trim() || undefined
+        })
+      });
+      setSelectedStudent(student);
+      setStudentQuery(`${student.firstName} ${student.lastName}`);
+      setStudentLookup(null);
+      setQuickCreateOpen(false);
+      toast({ title: "Alumno creado", description: "Ya está seleccionado. Completá la inscripción.", tone: "success" });
+    } catch (error) {
+      setQuickCreateError(apiMessage(error));
+    } finally {
+      setQuickCreateBusy(false);
+    }
   }
 
   async function run(action: () => Promise<unknown>, success: string) {
@@ -389,7 +428,7 @@ export function SessionDrawer({
     : [];
   const studentSearchFields = <>
     <Field label="Buscar alumno" wide>
-      <input value={studentQuery} disabled={modal?.kind === "enrollment" && !enrollmentClass} onChange={(event) => { setStudentQuery(event.target.value); setSelectedStudent(null); setStudentLookup(null); }} placeholder="Nombre, email, teléfono o DNI" autoComplete="off" />
+      <input value={studentQuery} disabled={modal?.kind === "enrollment" && !enrollmentClass} onChange={(event) => { setStudentQuery(event.target.value); setSelectedStudent(null); setStudentLookup(null); setQuickCreateOpen(false); setQuickCreateError(""); }} placeholder="Nombre, email, teléfono o DNI" autoComplete="off" />
     </Field>
     <div className={`${liveStyles.fieldWide} ${styles.searchResults}`} aria-live="polite">
       {selectedStudent ? <div className={styles.selectedStudent}>
@@ -398,7 +437,7 @@ export function SessionDrawer({
       </div> : studentQuery.trim().length < 2 ? <p>Escribí al menos 2 caracteres para buscar.</p>
         : studentLookup?.query !== studentQuery.trim() ? <p role="status">Buscando alumnos…</p>
           : studentLookup.error ? <p role="alert">{studentLookup.error} <button type="button" onClick={() => { setStudentLookup(null); setSearchRevision((value) => value + 1); }}>Reintentar</button></p>
-            : studentLookup.items.length === 0 ? <p>No encontramos alumnos activos con esos datos.</p>
+            : studentLookup.items.length === 0 ? <p>No encontramos alumnos activos con esos datos{modal?.kind === "enrollment" ? " en esta sede" : ""}.</p>
               : studentLookup.items.map((item) => {
                 const alreadyEnrolled = modal?.kind === "enrollment" && enrolledStudentIds.includes(item._id);
                 return <button type="button" key={item._id} disabled={alreadyEnrolled} onClick={() => setSelectedStudent(item)}>
@@ -407,6 +446,26 @@ export function SessionDrawer({
                 </button>;
               })}
     </div>
+    {modal?.kind === "enrollment" && !selectedStudent && studentLookup?.query === studentQuery.trim() && !studentLookup.error && !quickCreateOpen && <div className={liveStyles.fieldWide}>
+      <button type="button" className={styles.quickCreateTrigger} onClick={() => setQuickCreateOpen(true)}><UserPlus size={16} /> Crear alumno nuevo</button>
+    </div>}
+    {modal?.kind === "enrollment" && quickCreateOpen && !selectedStudent && <div className={`${liveStyles.fieldWide} ${styles.quickCreatePanel}`}>
+      <div className={styles.quickCreateHeading}><strong>Alta rápida de alumno</strong><span>Se guardará en la sede de esta clase. Después confirmá la inscripción.</span></div>
+      <div className={styles.quickCreateGrid}>
+        <Field label="Nombre"><input value={quickStudent.firstName} maxLength={80} onChange={(event) => setQuickStudent((current) => ({ ...current, firstName: event.target.value }))} /></Field>
+        <Field label="Apellido"><input value={quickStudent.lastName} maxLength={80} onChange={(event) => setQuickStudent((current) => ({ ...current, lastName: event.target.value }))} /></Field>
+        <Field label="DNI (opcional)"><input value={quickStudent.dni} inputMode="numeric" maxLength={14} autoComplete="off" onChange={(event) => setQuickStudent((current) => ({ ...current, dni: event.target.value }))} /></Field>
+        <Field label="Teléfono (opcional)"><input value={quickStudent.phone} maxLength={40} onChange={(event) => setQuickStudent((current) => ({ ...current, phone: event.target.value }))} /></Field>
+        <Field label="Email (opcional)"><input value={quickStudent.email} type="email" onChange={(event) => setQuickStudent((current) => ({ ...current, email: event.target.value }))} /></Field>
+      </div>
+      {quickCreateError && <p className={styles.quickCreateError} role="alert">{quickCreateError}</p>}
+      <div className={styles.quickCreateActions}>
+        <button type="button" onClick={() => { setQuickCreateOpen(false); setQuickCreateError(""); }} disabled={quickCreateBusy}>Cancelar alta</button>
+        <button type="button" onClick={() => void createQuickStudent()} disabled={quickCreateBusy || quickStudent.firstName.trim().length < 2 || quickStudent.lastName.trim().length < 2}>
+          {quickCreateBusy ? <LoaderCircle className={liveStyles.spin} size={16} /> : <UserPlus size={16} />} Crear y seleccionar
+        </button>
+      </div>
+    </div>}
   </>;
   const enrollmentMode = enrollmentClass ? normalizedMode(enrollmentClass) : "FREE";
   const enrollmentPreference = enrollmentClass ? (enrollmentMode === "BOTH" ? billingPreference : preferenceForClass(enrollmentClass)) : undefined;
@@ -760,11 +819,11 @@ export function SessionDrawer({
         open={modal?.kind === "enrollment"}
         title="Inscribir alumno a la clase"
         description={data ? `${data.class.name} · ${formatDateOnly(data.sessionDate)}. La inscripción aplica al grupo y a los horarios elegidos.` : ""}
-        submitting={busy}
+        submitting={busy || quickCreateBusy}
         submitDisabled={!selectedStudent || !enrollmentClass || !["ACTIVE", "PAUSED"].includes(enrollmentClass.status)}
         submitLabel="Inscribir alumno"
         error={enrollmentError}
-        onClose={() => setModal(null)}
+        onClose={() => { if (!quickCreateBusy) setModal(null); }}
         onSubmit={(event) => void submitEnrollment(event)}
       >
         {!enrollmentClass ? !enrollmentError && <p className={liveStyles.fieldWide} role="status">Cargando opciones de inscripción…</p> : <>

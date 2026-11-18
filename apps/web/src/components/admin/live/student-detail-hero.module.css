@@ -38,14 +38,14 @@
 .heroText p {
   margin: 0;
   color: #ddd2e8;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .active,
 .inactive {
   padding: 5px 8px;
   border-radius: 999px;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 900;
 }
 
@@ -80,7 +80,7 @@
   border-radius: 11px;
   background: rgba(255,255,255,.1);
   color: white;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 850;
   cursor: pointer;
 }
@@ -107,8 +107,8 @@
 
 .financialGrid span,
 .financialGrid small {
-  color: #807687;
-  font-size: 10px;
+  color: #62556f;
+  font-size: 12px;
 }
 
 .financialGrid strong {
@@ -135,6 +135,24 @@
     width: 100%;
     margin-left: 0;
     justify-content: flex-start;
+  }
+
+  .heroText p {
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+
+  .active,
+  .inactive,
+  .financialGrid span,
+  .financialGrid small {
+    font-size: 13px;
+  }
+
+  .heroActions a,
+  .heroActions button {
+    min-height: 44px;
+    font-size: 14px;
   }
 
   .financialGrid {
