@@ -77,8 +77,8 @@ no cambiarlo para corregir SEO sin validar CORS y recuperación de contraseña.
 | --- | --- | --- |
 | `RATE_LIMIT_WINDOW_MS` | `60000` | Ventana del rate limit. |
 | `RATE_LIMIT_MAX` | `120` | Máximo de requests por ventana. |
-| `AUTH_RATE_LIMIT_WINDOW_MS` | `900000` | Ventana específica para login y recuperación de contraseña. |
-| `AUTH_RATE_LIMIT_MAX` | `10` | Máximo de intentos de credenciales por IP en esa ventana. |
+| `AUTH_RATE_LIMIT_WINDOW_MS` | `900000` | Ventana de los cupos independientes de login, recuperación y restablecimiento. |
+| `AUTH_RATE_LIMIT_MAX` | `10` | Fallos de login por IP + usuario/email; solicitudes de recuperación por IP + email; restablecimientos por IP + token. Los ingresos exitosos no consumen el cupo de fallos. |
 | `TRUST_PROXY_HOPS` | `1` en producción, `0` fuera de producción | Cantidad de proxies confiables delante de Express. En Vercel mantener `1`; no usar `true`. |
 | `MONGODB_MAX_POOL_SIZE` | `5` | Máximo de sockets de MongoDB por instancia cálida de la API. |
 | `MONGODB_MIN_POOL_SIZE` | `0` | No reserva sockets en instancias inactivas. |
@@ -92,6 +92,15 @@ no cambiarlo para corregir SEO sin validar CORS y recuperación de contraseña.
 | `SMTP_PORT` | `465` | Puerto SMTP. |
 | `SMTP_SECURE` | `true` | TLS SMTP. |
 | `MAIL_FROM_NAME` | `M&M Academia` | Nombre remitente. |
+
+El límite estricto de login no se comparte entre usuarios de una misma conexión
+ni con recuperación de contraseña. Solo las respuestas de credenciales incorrectas
+(401) consumen ese cupo; los errores de validación o del servidor no lo consumen.
+Los identificadores se normalizan igual que en el login, incluido el campo legado
+`email`. El límite general `RATE_LIMIT_*` sigue contando todas las solicitudes por
+IP y se aplica antes de leer el cuerpo; los límites de credenciales se aplican
+después de leerlo y antes de acceder a MongoDB. Los contadores siguen en memoria
+por instancia y no constituyen una cuota distribuida entre instancias de Vercel.
 
 ### Integraciones que habilitan funcionalidades
 

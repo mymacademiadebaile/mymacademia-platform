@@ -31,6 +31,8 @@ const envSchema = z
 
     RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
     RATE_LIMIT_MAX: z.coerce.number().int().positive().default(120),
+    // Separate credential quotas per IP + identifier: failed logins, recovery
+    // requests per email, and password-reset requests per token.
     AUTH_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(15 * 60_000),
     AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
     // Vercel places the Function behind one trusted proxy. Keep this explicit so

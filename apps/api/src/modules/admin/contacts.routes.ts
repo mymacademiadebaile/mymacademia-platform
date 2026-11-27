@@ -19,19 +19,10 @@ import { ClassAttendanceModel } from "../sessions/class-attendance.model";
 import { CheckInCredentialModel } from "../check-in/check-in.models";
 import { ensureLocks, touchLocks } from "../scheduling/resource-lock.model";
 import { calendarDateSchema, objectIdSchema } from "./admin.schemas";
-import { dniSchema, optionalDniSchema } from "../../common/dni";
+import { dniSchema } from "../../common/dni";
+import { contactFieldsSchema as fields, contactCreateSchema as createSchema } from "../contacts/contact-validation";
 import { assertDniAvailable, dniLockKey } from "../contacts/dni-service";
 
-const fields = z.object({
-  branchId: objectIdSchema, firstName: z.string().trim().min(2).max(80), lastName: z.string().trim().min(2).max(80),
-  email: z.union([z.email(), z.literal("")]).optional(), phone: z.string().trim().max(40).optional(),
-  dni: optionalDniSchema,
-  notes: z.string().trim().max(1000).optional(),
-  source: z.object({ platform: z.string().trim().min(1).max(80), campaign: z.string().max(160).optional(),
-    advertisement: z.string().max(160).optional(), externalId: z.string().max(160).optional() }).optional(),
-  preferences: z.object({ emailReminders: z.boolean(), marketing: z.boolean() }).optional()
-});
-const createSchema = fields.extend({ creationKey: z.string().min(16).max(100) });
 export const adminContactsRouter = Router();
 
 adminContactsRouter.post("/:id/convert", async (request, response, next) => {

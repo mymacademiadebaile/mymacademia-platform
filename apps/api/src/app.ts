@@ -6,7 +6,12 @@ import pinoHttp from "pino-http";
 import { env } from "./config/env";
 import { AppError } from "./common/http/app-error";
 import { errorHandler } from "./middleware/error-handler";
-import { apiRateLimiter, authRateLimiter } from "./middleware/rate-limit";
+import {
+  apiRateLimiter,
+  authRateLimiter,
+  forgotPasswordRateLimiter,
+  resetPasswordRateLimiter
+} from "./middleware/rate-limit";
 import { authRouter } from "./modules/auth/auth.routes";
 import { healthRouter } from "./modules/health/health.routes";
 import { adminRouter } from "./modules/admin/admin.routes";
@@ -82,17 +87,18 @@ export function createApp(options: CreateAppOptions = {}) {
     })
   );
 
-  // Rate-limit before parsing bodies or initializing MongoDB. Credential
-  // endpoints receive their stricter quota first, so rejected login/reset
-  // traffic never opens a connection in this warm instance.
-  const credentialLimiter = options.authRateLimiter ?? authRateLimiter;
-  app.use("/api/auth/login", credentialLimiter);
-  app.use("/api/auth/forgot-password", credentialLimiter);
-  app.use("/api/auth/reset-password", credentialLimiter);
+  // The broad IP quota protects body parsing and MongoDB, including traffic
+  // that rotates login identifiers to evade an individual credential quota.
   app.use("/api", options.apiRateLimiter ?? apiRateLimiter);
 
   app.use(express.json({ limit: "1mb" }));
   app.use(cookieParser());
+
+  // Parsed identifiers isolate credential quotas on shared connections. All
+  // three limiters still run before the database request gate.
+  app.use("/api/auth/login", options.authRateLimiter ?? authRateLimiter);
+  app.use("/api/auth/forgot-password", forgotPasswordRateLimiter);
+  app.use("/api/auth/reset-password", resetPasswordRateLimiter);
 
   app.use("/api/health", healthRouter);
 
