@@ -41,7 +41,7 @@ import { EnrollmentModel } from "../enrollments/enrollment.model";
 import { billingModeOn } from "../enrollments/enrollment-validity";
 import { ClassSessionModel } from "../sessions/class-session.model";
 import { StudentModel } from "../students/student.model";
-import { privateAssetUrl, uploadPrivateBuffer } from "../../services/cloudinary";
+import { confirmCollectionProofUpload, privateAssetUrl, signCollectionProofUpload, uploadPrivateBuffer } from "../../services/cloudinary";
 import { mailFailureMessage, sendEmail } from "../../services/mailer";
 import { NotificationLogModel } from "../notifications/notification-log.model";
 import { duplicateChargeError, loadChargeContext } from "../payments/payment-charge";
@@ -601,28 +601,71 @@ const proofUpload = multer({
   }
 });
 
+async function getCollectionForProof(organizationId: string, id: string) {
+  const collection = await CollectionModel.findOne({ _id: id, organizationId });
+  if (!collection) throw new AppError(404, "Cobro no encontrado", "COLLECTION_NOT_FOUND");
+  return collection;
+}
+
+async function saveCollectionProof(
+  collection: HydratedDocument<Collection>,
+  actorUserId: string,
+  asset: { publicId: string; resourceType: string; format?: string }
+) {
+  const previousPublicId = collection.proof?.publicId;
+  if (asset.publicId === previousPublicId) return;
+  collection.proof = { ...asset, uploadedAt: new Date() };
+  await collection.save();
+  await AuditLogModel.create({
+    organizationId: collection.organizationId,
+    actorUserId,
+    action: "COLLECTION_PROOF_UPLOADED",
+    entityType: "Collection",
+    entityId: collection._id,
+    metadata: { publicId: asset.publicId, previousPublicId }
+  });
+}
+
+adminBillingRouter.post("/collections/:id/proof/signature", async (request, response, next) => {
+  try {
+    const id = objectIdSchema.parse(request.params.id);
+    const { organizationId } = request.auth!;
+    const collection = await getCollectionForProof(organizationId, id);
+    response.json(signCollectionProofUpload(organizationId, collection.id));
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminBillingRouter.post("/collections/:id/proof/complete", async (request, response, next) => {
+  try {
+    const id = objectIdSchema.parse(request.params.id);
+    const publicId = z.string().max(500).parse(request.body?.publicId);
+    const { organizationId, userId } = request.auth!;
+    const collection = await getCollectionForProof(organizationId, id);
+    const asset = await confirmCollectionProofUpload(organizationId, collection.id, publicId);
+    await saveCollectionProof(collection, userId, asset);
+    response.json({ hasProof: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
 /** Transfer proof, stored as a private asset (never a public link). */
 adminBillingRouter.post("/collections/:id/proof", proofUpload.single("file"), async (request, response, next) => {
   try {
     const id = objectIdSchema.parse(request.params.id);
     const organizationId = request.auth!.organizationId;
     if (!request.file) throw new AppError(422, "Seleccioná un comprobante", "PROOF_REQUIRED");
-    const collection = await CollectionModel.findOne({ _id: id, organizationId });
-    if (!collection) throw new AppError(404, "Cobro no encontrado", "COLLECTION_NOT_FOUND");
+    const collection = await getCollectionForProof(organizationId, id);
     const result = await uploadPrivateBuffer(request.file.buffer, {
       folder: `mym-academia/${organizationId}/collection-proofs`,
       publicId: `collection-${collection.id}-${Date.now()}`
     });
-    const previous = collection.proof?.publicId;
-    collection.proof = { publicId: result.public_id, resourceType: result.resource_type, format: result.format, uploadedAt: new Date() };
-    await collection.save();
-    await AuditLogModel.create({
-      organizationId,
-      actorUserId: request.auth!.userId,
-      action: "COLLECTION_PROOF_UPLOADED",
-      entityType: "Collection",
-      entityId: collection._id,
-      metadata: { publicId: result.public_id, previousPublicId: previous }
+    await saveCollectionProof(collection, request.auth!.userId, {
+      publicId: result.public_id,
+      resourceType: result.resource_type,
+      format: result.format
     });
     response.json({ hasProof: true });
   } catch (error) {

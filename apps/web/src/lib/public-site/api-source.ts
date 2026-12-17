@@ -1,23 +1,24 @@
 /**
  * Reads the published catalog from the read-only public API (GET /api/public/catalog)
  * and maps it to the website types. Server-side only: pages are rendered on the
- * server. Shared caching is applied by `queries.ts`; these functions only
- * describe the HTTP transport to the read-only API.
+ * server. Successful responses are cached across requests; `queries.ts`
+ * deduplicates reads during a single page render.
  */
+import { unstable_cache } from "next/cache";
+import { connection } from "next/server";
 import type { DanceStyle, PublicProfessor, PublicSocialLinks, ScheduleEntry, WeekDay } from "./types";
 import { fetchPublicApi } from "./public-api-fetch";
 
-// Prerendering cannot use the runtime binding. In production Netlify sets
-// PUBLIC_BUILD_API_URL to Render's public /api URL, bypassing the website and
-// its redirects. The root-domain fallback avoids the legacy www → root hop.
-const BUILD_API_URL = process.env.PUBLIC_BUILD_API_URL ?? "https://mymacademiadebaile.com.ar/api";
-const API_URL = (
-  process.env.NEXT_PHASE === "phase-production-build"
-    ? BUILD_API_URL
-    : process.env.API_INTERNAL_URL
-      ? `${process.env.API_INTERNAL_URL.replace(/\/+$/, "")}/api`
-      : process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api"
-).replace(/\/+$/, "");
+const options = { revalidate: 300, tags: ["public-site"] };
+
+async function apiBase() {
+  // The Services binding is available when a request reaches Next.js.
+  await connection();
+  const internalOrigin = process.env.API_INTERNAL_URL;
+  if (internalOrigin) return `${internalOrigin.replace(/\/+$/, "")}/api`;
+  if (process.env.VERCEL === "1") throw new Error("Missing Vercel Services binding API_INTERNAL_URL");
+  return (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api").replace(/\/+$/, "");
+}
 
 interface ApiImage {
   src: string;
@@ -131,10 +132,8 @@ export function mapCatalog(data: ApiCatalog): PublicCatalog {
   return { styles, professors, entries };
 }
 
-async function fetchCatalogUncached(): Promise<PublicCatalog> {
-  const response = await fetchPublicApi(`${API_URL}/public/catalog`, {
-    next: { tags: ["public-site"] }
-  });
+const loadCatalog = unstable_cache(async (base: string): Promise<PublicCatalog> => {
+  const response = await fetchPublicApi(`${base}/public/catalog`, { cache: "no-store" });
   if (!response.ok) {
     throw new Error(`Public API responded ${response.status}`);
   }
@@ -146,41 +145,37 @@ async function fetchCatalogUncached(): Promise<PublicCatalog> {
     throw new Error("Public API returned an empty or invalid catalog");
   }
   return mapCatalog(data as ApiCatalog);
-}
+}, ["public-catalog"], options);
 
 export async function fetchCatalogFromApi(): Promise<PublicCatalog> {
-  return fetchCatalogUncached();
+  return loadCatalog(await apiBase());
 }
 
 /** Links shown in the public footer; the API only returns configured, safe social URLs. */
-async function fetchPublicSocialLinksUncached(): Promise<PublicSocialLinks> {
-  const response = await fetchPublicApi(`${API_URL}/public/social-links`, {
-    next: { tags: ["public-site"] }
-  });
+const loadSocialLinks = unstable_cache(async (base: string): Promise<PublicSocialLinks> => {
+  const response = await fetchPublicApi(`${base}/public/social-links`, { cache: "no-store" });
   if (!response.ok) {
     throw new Error(`Public social links API responded ${response.status}`);
   }
   return (await response.json()) as PublicSocialLinks;
-}
+}, ["public-social-links"], options);
 
 export async function fetchPublicSocialLinksFromApi(): Promise<PublicSocialLinks> {
-  return fetchPublicSocialLinksUncached();
+  return loadSocialLinks(await apiBase());
 }
 
 interface ApiSiteImages {
   academySpace: Partial<Record<"tall" | "wide" | "detail", { src: string; width?: number; height?: number }>>;
 }
 
-async function fetchPublicSiteImagesUncached(): Promise<ApiSiteImages> {
-  const response = await fetchPublicApi(`${API_URL}/public/site-images`, {
-    next: { tags: ["public-site"] }
-  });
+const loadSiteImages = unstable_cache(async (base: string): Promise<ApiSiteImages> => {
+  const response = await fetchPublicApi(`${base}/public/site-images`, { cache: "no-store" });
   if (!response.ok) {
     throw new Error(`Public site images API responded ${response.status}`);
   }
   return (await response.json()) as ApiSiteImages;
-}
+}, ["public-site-images"], options);
 
 export async function fetchPublicSiteImagesFromApi(): Promise<ApiSiteImages> {
-  return fetchPublicSiteImagesUncached();
+  return loadSiteImages(await apiBase());
 }

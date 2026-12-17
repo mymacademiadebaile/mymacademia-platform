@@ -5,7 +5,7 @@
  * and classes the admin published. Set `PUBLIC_DATA_SOURCE=mock` to work on the site
  * without a backend (fictional content from `mock-data.ts`).
  *
- * API failures reject so ISR keeps the last successfully generated page.
+ * Successful API reads are cached across requests.
  */
 import { cache } from "react";
 import {

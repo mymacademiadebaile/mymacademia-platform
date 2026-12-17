@@ -4,6 +4,14 @@ import { apiFetch, apiMessage } from "@/lib/api";
 import { Field } from "../live/live-common";
 
 const MAX_PROOF_BYTES = 5 * 1024 * 1024;
+const MAX_MULTIPART_FILE_BYTES = 4 * 1024 * 1024;
+
+type ProofUploadSignature = {
+  cloudName: string;
+  apiKey: string;
+  signature: string;
+  params: Record<string, string>;
+};
 
 /** Optional transfer proof (photo or PDF) inside any "register collection" form. */
 export function ProofField() {
@@ -24,7 +32,27 @@ export async function uploadProof(collectionId: string, file: File) {
   if (file.size > MAX_PROOF_BYTES) throw new Error("El comprobante pesa más de 5 MB.");
   const body = new FormData();
   body.append("file", file);
-  await apiFetch(`/admin/billing/collections/${collectionId}/proof`, { method: "POST", body });
+  const path = `/admin/billing/collections/${collectionId}/proof`;
+  if (file.size <= MAX_MULTIPART_FILE_BYTES) {
+    await apiFetch(path, { method: "POST", body });
+    return;
+  }
+
+  const ticket = await apiFetch<ProofUploadSignature>(`${path}/signature`, { method: "POST" });
+  body.append("api_key", ticket.apiKey);
+  body.append("signature", ticket.signature);
+  for (const [name, value] of Object.entries(ticket.params)) body.append(name, value);
+  const response = await fetch(
+    `https://api.cloudinary.com/v1_1/${encodeURIComponent(ticket.cloudName)}/image/upload`,
+    { method: "POST", body }
+  );
+  if (!response.ok) throw new Error("No se pudo cargar el comprobante");
+  const upload = await response.json() as { public_id?: string };
+  if (upload.public_id !== ticket.params.public_id) throw new Error("Comprobante inesperado");
+  await apiFetch(`${path}/complete`, {
+    method: "POST",
+    body: JSON.stringify({ publicId: upload.public_id })
+  });
 }
 
 /**

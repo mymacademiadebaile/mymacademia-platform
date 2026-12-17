@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { v2 as cloudinary, type UploadApiResponse } from "cloudinary";
 import { AppError } from "../common/http/app-error";
 import { env } from "../config/env";
@@ -91,6 +92,52 @@ export function uploadPrivateBuffer(
 
     stream.end(buffer);
   });
+}
+
+const proofFormats = ["jpg", "jpeg", "png", "webp", "pdf"];
+const proofMaxBytes = 5 * 1024 * 1024;
+
+function collectionProofPrefix(organizationId: string, collectionId: string) {
+  return `mym-academia/${organizationId}/collection-proofs/collection-${collectionId}-`;
+}
+
+/** Signs one private asset ID so the attachment can bypass the function body limit. */
+export function signCollectionProofUpload(organizationId: string, collectionId: string) {
+  const client = getCloudinary();
+  const params = {
+    public_id: `${collectionProofPrefix(organizationId, collectionId)}${randomUUID()}`,
+    allowed_formats: proofFormats.join(","),
+    overwrite: "false",
+    type: "authenticated",
+    timestamp: String(Math.floor(Date.now() / 1000))
+  };
+
+  return {
+    cloudName: env.CLOUDINARY_CLOUD_NAME!,
+    apiKey: env.CLOUDINARY_API_KEY!,
+    signature: client.utils.api_sign_request(params, env.CLOUDINARY_API_SECRET!),
+    params
+  };
+}
+
+export async function confirmCollectionProofUpload(organizationId: string, collectionId: string, publicId: string) {
+  const prefix = collectionProofPrefix(organizationId, collectionId);
+  const uploadId = publicId.slice(prefix.length);
+  if (!publicId.startsWith(prefix) || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(uploadId)) {
+    throw new AppError(422, "El archivo no corresponde a este cobro", "INVALID_PROOF");
+  }
+
+  const client = getCloudinary();
+  const options = { resource_type: "image", type: "authenticated" };
+  const asset = await client.api.resource(publicId, options);
+  if (asset.public_id !== publicId || asset.type !== "authenticated" || asset.resource_type !== "image" ||
+      !proofFormats.includes(asset.format) || typeof asset.bytes !== "number" ||
+      asset.bytes <= 0 || asset.bytes > proofMaxBytes) {
+    await client.uploader.destroy(publicId, options).catch(() => undefined);
+    throw new AppError(422, "El comprobante debe ser una imagen o un PDF de hasta 5 MB", "INVALID_PROOF");
+  }
+
+  return { publicId, resourceType: "image", format: asset.format as string };
 }
 
 /** Signed link to a private asset, valid for a few minutes. */

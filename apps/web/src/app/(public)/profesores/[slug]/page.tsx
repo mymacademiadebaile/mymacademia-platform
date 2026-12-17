@@ -25,10 +25,6 @@ interface ProfessorPageProps {
   params: Promise<{ slug: string }>;
 }
 
-export async function generateStaticParams(): Promise<{ slug: string }[]> {
-  return (await fetchPublicProfessors()).filter((professor) => !professor.isPlaceholder).map((professor) => ({ slug: professor.slug }));
-}
-
 export async function generateMetadata({ params }: ProfessorPageProps): Promise<Metadata> {
   const professor = await fetchPublicProfessor((await params).slug);
   if (!professor) return NOT_FOUND_METADATA;

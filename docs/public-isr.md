@@ -1,13 +1,24 @@
 # Caché de la web pública
 
-Las páginas del grupo `(public)` y `/sitemap.xml` usan ISR con `revalidate = 300` segundos. Las páginas de clases y profesores generan en el build los slugs publicados mediante `generateStaticParams`; los nuevos slugs pueden generarse cuando se visitan por primera vez. Las rutas de admin, profesor, check-in, asistencia y autenticación no pertenecen al grupo público.
+Next.js renderiza las páginas del grupo `(public)` y `/sitemap.xml` cuando
+recibe la solicitud. Los slugs de profesores y clases se resuelven con el
+catálogo publicado, incluidos los que se agregaron después del despliegue.
+Así, un build de Vercel Services puede completarse aunque la API anterior
+esté apagada. El binding `API_INTERNAL_URL` está disponible en el runtime.
 
-El build no debe consultar el dominio público de la web como intermediario. En Netlify configurar `PUBLIC_BUILD_API_URL` con la URL HTTPS pública directa de Render, terminada en `/api`; no se expone al navegador ni afecta canonical, cookies o SEO. Antes de `next build`, el preflight consulta `GET /health` y `GET /public/catalog` en esa misma base, valida HTTP 200 y una estructura de catálogo publicada no vacía. Si la API no responde o el catálogo no contiene estilos publicados, el build falla con un mensaje claro: no se genera un catálogo vacío.
+Next.js conserva los resultados correctos de catálogo, redes e imágenes en
+su Data Cache durante 300 segundos. El primer acceso necesita una respuesta
+válida de la API. Cuando toca renovar una entrada existente, un error
+conserva los últimos datos correctos. Las lecturas tienen 20 segundos de
+timeout por intento, con un único reintento tras un segundo ante un error de
+red, un timeout o un estado 502, 503 o 504. Las rutas operativas quedan
+fuera de esta caché.
 
-Las lecturas de catálogo, redes e imágenes tienen un timeout de 70 segundos y, sólo ante un error de red, timeout, 502, 503 o 504, realizan un único reintento tras un segundo. Esto absorbe un cold start acotado de Render sin ocultar errores de validación o respuestas 4xx. El runtime continúa usando `API_INTERNAL_URL` cuando existe y, si no, `NEXT_PUBLIC_API_URL` o el fallback local; `PUBLIC_BUILD_API_URL` sólo se usa durante `phase-production-build`.
+En desarrollo separado la web usa `NEXT_PUBLIC_API_URL` y, si falta, la API
+en `http://localhost:4000/api`. Para verificar un build de producción contra
+una API local podés iniciar Next.js con `API_INTERNAL_URL` apuntando al
+origen de la API. En Vercel esa variable la genera el binding.
 
-Los errores del catálogo, enlaces sociales o imágenes se propagan. Durante una regeneración fallida, ISR conserva la última respuesta correcta. En un despliegue nuevo no existe una versión anterior: por eso el build falla antes de publicar si no puede obtener datos válidos. Un slug publicado después del build que todavía no tenga página cacheada también depende de que la API responda en su primera visita.
-
-## Etapa posterior: invalidación al publicar
-
-La revalidación temporal es el único mecanismo implementado ahora. Para reflejar una publicación inmediatamente, agregar más adelante un endpoint autenticado en la web con un secreto compartido con la API. Después de confirmar una mutación pública en catálogos, profesores, clases o imágenes/configuración, la API debe llamar a ese endpoint. Debe invalidar el tag `public-site`, las páginas afectadas y `/sitemap.xml`. El fallo del aviso no debe convertir una escritura administrativa ya confirmada en un error aparente; registrar el fallo y dejar la revalidación temporal como respaldo. Esta etapa requiere acordar la URL del endpoint y una variable secreta en ambos servicios. No se agregaron ahora endpoints ni variables de revalidación.
+La revalidación temporal refleja los cambios del backoffice. El tag
+`public-site` está disponible si más adelante se agrega invalidación
+inmediata al publicar.

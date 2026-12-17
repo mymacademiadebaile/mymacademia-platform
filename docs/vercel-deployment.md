@@ -41,18 +41,57 @@ por Vercel, no se carga manualmente ni se expone al navegador.
 
 ## Crear el proyecto
 
-1. En Vercel, elegí **Add New → Project** e importá
-   `mymacademiadebaile/mymacademia-platform`.
-2. Usá el nombre `mymacademia-platform`.
-3. Dejá **Root Directory** en `./`.
-4. En **Framework Preset**, seleccioná **Services**.
-5. Elegí `main` como rama de producción.
-6. Cargá las variables de producción antes del primer deploy y desplegá una vez.
+1. Abrí el [proyecto histórico `mymacademia-platform`](https://vercel.com/mymacademiadebaile-9145/mymacademia-platform) en el equipo de la academia.
+   Si el proyecto se eliminó, importá
+   `mymacademiadebaile/mymacademia-platform` con ese nombre.
+2. Confirmá la conexión a ese repositorio, `main` como rama de producción y
+   **Root Directory** en la raíz del repositorio. Vercel detecta Services a
+   partir de `vercel.json`.
+3. El proyecto histórico usa Node.js 24.x. Usá el pnpm que fija
+   `packageManager`. Dejá la instalación y el build en manos de los comandos
+   de cada servicio en `vercel.json`. La API se empaqueta desde la raíz del
+   workspace e incluye `@mym/shared`.
+4. Revisá las variables existentes antes del despliegue. Configurá **Production**
+   con las integraciones actuales y **Preview** con una base y credenciales de
+   prueba. Quitá del entorno de Vercel los overrides de Render y Netlify
+   `API_INTERNAL_URL`, `PUBLIC_BUILD_API_URL` y `NEXT_PUBLIC_API_URL`.
+   El binding de Services inyecta `API_INTERNAL_URL` en cada despliegue.
+5. Desplegá una rama de prueba desde GitHub y comprobá el checklist de abajo.
+   Prepará después el build de producción para `main` y verificá la URL del
+   despliegue antes de cambiar el dominio.
 
-No hay que crear proyectos llamados `mymacademia-web` ni `mymacademia-api`.
-Los comandos de instalación y build viven dentro de cada service de
-`vercel.json`; ambos parten del workspace raíz y el build de `api` incluye
-`@mym/shared` mediante Turbo.
+El build de Next.js puede ejecutarse con el backend apagado. El catálogo, el
+sitemap y las páginas públicas consultan el binding al recibir una solicitud.
+Next.js revalida los datos públicos cacheados cada 300 segundos. Consultá
+[`public-isr.md`](public-isr.md) para el comportamiento de la caché.
+
+## Regreso del dominio a Vercel
+
+1. En **Settings → Domains** del proyecto, agregá o confirmá
+   `www.mymacademiadebaile.com.ar` como dominio de producción. Configurá
+   `mymacademiadebaile.com.ar` como redirección permanente a `www`.
+   Conservá `mymacademia-platform.vercel.app` como alias técnico.
+2. En Cloudflare, guardá los registros web actuales del dominio raíz y `www`.
+   Aplicá los destinos A/CNAME que muestra Vercel para este proyecto en modo
+   **DNS only** y esperá la verificación y la emisión de TLS. Conservá los
+   registros de correo y de verificación ajenos al cambio.
+3. Confirmá que `www` sirve el sitio y `/api`, que el dominio raíz redirige a
+   `www` y que el navegador mantiene la cookie en el host canónico. El
+   dominio técnico conserva acceso a las rutas operativas como `/login`.
+4. Confirmá en Vercel que el cron diario quedó registrado y revisá su primera
+   ejecución. Si existía un programador externo, deshabilitalo al pasar el
+   trabajo a Vercel.
+
+MongoDB Atlas, Cloudinary y Gmail SMTP siguen siendo los proveedores de datos,
+archivos y correo. Usá la base y las credenciales de producción existentes.
+Conservá `JWT_ACCESS_SECRET` si querés mantener las sesiones vigentes. El
+cambio de hosting no requiere seeds ni migraciones de datos. Si el build
+nuevo causa una regresión, usá un despliegue sano anterior de Vercel. Volver
+a los registros de Render solo recupera el servicio si allí están activas la
+web y la API.
+
+Referencias de plataforma. [Vercel Services](https://vercel.com/kb/guide/vercel-services) ·
+[Dominios personalizados](https://vercel.com/docs/domains/set-up-custom-domain).
 
 ## Variables de entorno de producción
 
@@ -60,9 +99,10 @@ Los comandos de instalación y build viven dentro de cada service de
 
 | Variable | Uso |
 | --- | --- |
-| `APP_ORIGIN` | URL pública completa del único deployment, sin barra final. También forma los enlaces de recuperación y conserva CORS para desarrollo local. |
+| `APP_ORIGIN` | En producción, `https://www.mymacademiadebaile.com.ar`. En Preview, el origen del entorno de prueba. Define los enlaces de recuperación y el origen permitido por CORS. |
 | `MONGODB_URI` | URI de MongoDB Atlas u otra base de datos de producción. |
 | `JWT_ACCESS_SECRET` | Secreto aleatorio de al menos 32 caracteres para firmar sesiones. |
+| `CRON_SECRET` | Secreto de al menos 16 caracteres para que Vercel ejecute el trabajo diario en producción. |
 
 ### Opcionales con valores por defecto
 
@@ -132,7 +172,8 @@ separado, `NEXT_PUBLIC_API_URL=http://localhost:4000/api` mantiene:
 - `NEXT_PUBLIC_API_URL`: en producción la app usa `/api` same-origin. Solo es
   necesaria para el desarrollo local separado.
 - `API_INTERNAL_URL`: la genera el binding de Services para el runtime web.
-- `VERCEL_URL`: no se usa.
+- `PUBLIC_BUILD_API_URL`: variable retirada junto con la consulta de catálogo en el build.
+- `PUBLIC_DATA_SOURCE`: omitila para usar el catálogo real. `mock` está previsto para desarrollo y pruebas.
 - `ADMIN_PASSWORD`: salvo una ejecución puntual y controlada del seed.
 - Cualquier secreto con prefijo `NEXT_PUBLIC_`.
 
@@ -153,12 +194,15 @@ Después del deploy, comprobá:
 
 - [ ] `/` carga el sitio.
 - [ ] `/api/health` responde correctamente.
+- [ ] `/api/public/catalog` devuelve el catálogo publicado y las páginas públicas y `/sitemap.xml` lo reflejan.
 - [ ] Login, logout y sesión persistente.
 - [ ] Recuperación de contraseña y envío de email.
 - [ ] Navegación de administración.
 - [ ] Navegación del portal de profesor.
 - [ ] Carga y visualización de imágenes de Cloudinary.
+- [ ] Una foto de profesor y un comprobante de cobro de entre 4 y 5 MiB funcionan. La foto se reduce en el navegador y el comprobante usa una carga privada directa a Cloudinary.
 - [ ] Conexión a MongoDB y catálogo público publicado.
+- [ ] El cron diario aparece en **Settings → Cron Jobs** y su primera ejecución figura en los logs.
 
 ## Controles de capacidad y abuso
 

@@ -23,6 +23,33 @@ const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime"];
 const IMAGE_MAX = 5 * 1024 * 1024;
 const VIDEO_MAX = 60 * 1024 * 1024;
+const MULTIPART_IMAGE_MAX = 4 * 1024 * 1024;
+
+async function avatarUploadFile(file: File): Promise<File> {
+  if (file.size <= MULTIPART_IMAGE_MAX) return file;
+
+  // Keep larger profile photos inside the function limit, including multipart headers.
+  const bitmap = await createImageBitmap(file);
+  try {
+    const canvas = document.createElement("canvas");
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("No pudimos preparar la foto");
+
+    for (const size of [2048, 1024, 768]) {
+      const scale = Math.min(1, size / Math.max(bitmap.width, bitmap.height));
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const image = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", 0.9));
+      if (image && image.size <= MULTIPART_IMAGE_MAX) {
+        return new File([image], image.type === "image/webp" ? "avatar.webp" : "avatar.png", { type: image.type });
+      }
+    }
+    throw new Error("No pudimos reducir la foto");
+  } finally {
+    bitmap.close();
+  }
+}
 
 type Busy = "" | "save" | "photo-up" | "photo-del" | "video-up" | "video-del";
 type Form = { displayName: string; phone: string; instagram: string; bio: string };
@@ -120,7 +147,7 @@ export function ProfessorProfile() {
     try {
       if (isPhoto) {
         const body = new FormData();
-        body.append("file", file);
+        body.append("file", await avatarUploadFile(file));
         await apiFetch("/professor/profile/avatar", { method: "POST", body });
       } else {
         await uploadProfessorIntroVideo(

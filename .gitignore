@@ -12,6 +12,7 @@ artifacts/
 .vscode
 .idea
 .turbo/
+.vercel/
 *.tsbuildinfo
 .next-build-backup/
 apps/web/.next-reception/

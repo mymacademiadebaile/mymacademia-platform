@@ -1,10 +1,6 @@
-const DEFAULT_TIMEOUT_MS = 70_000;
+const DEFAULT_TIMEOUT_MS = 20_000;
 const RETRY_DELAY_MS = 1_000;
 const TRANSIENT_STATUS_CODES = new Set([502, 503, 504]);
-
-type PublicFetchInit = RequestInit & {
-  next?: { tags?: string[]; revalidate?: number | false };
-};
 
 export type PublicApiFetchOptions = {
   timeoutMs?: number;
@@ -27,13 +23,12 @@ function requestSignal(callerSignal: AbortSignal | null | undefined, timeoutMs: 
 }
 
 /**
- * Fetches read-only public data with one bounded retry for Render cold starts or
- * transient upstream failures. Validation failures and non-transient HTTP errors
- * are deliberately returned to the caller without retrying.
+ * Fetches read-only public data with one bounded retry for transient upstream
+ * failures. Validation failures and other HTTP errors are returned to the caller.
  */
 export async function fetchPublicApi(
   url: string,
-  init: PublicFetchInit = {},
+  init: RequestInit = {},
   options: PublicApiFetchOptions = {}
 ): Promise<Response> {
   const fetchImpl = options.fetchImpl ?? fetch;
